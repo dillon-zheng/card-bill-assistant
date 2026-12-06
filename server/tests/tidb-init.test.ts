@@ -151,6 +151,17 @@ describe('执行、校验及失败关闭', () => {
     expect(mocks.query.mock.calls.some(([sql]) => sql.includes('LOWER(TABLE_SCHEMA) = LOWER(?)'))).toBe(true);
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
+  it('放行已文档化的证书、身份、密码和连接参数，不误拒推荐配置', async () => {
+    const folder = fixture();
+    const ca = path.join(folder, 'ca.pem');
+    const identity = path.join(folder, 'client.p12');
+    fs.writeFileSync(ca, 'synthetic-public-ca'); fs.writeFileSync(identity, 'synthetic-client-identity');
+    const parameters = new URLSearchParams({ sslcert: ca, sslidentity: identity, sslpassword: 'synthetic-passphrase', connection_limit: '2', allowPublicKeyRetrieval: 'false' });
+    await initializeTidb(url + '&' + parameters, database);
+    expect(mocks.spawn).toHaveBeenCalledTimes(35);
+    expect(mocks.connect.mock.calls[0][0]).toMatchObject({ connectionLimit: 2, allowPublicKeyRetrieval: false,
+      ssl: { rejectUnauthorized: true, ca: Buffer.from('synthetic-public-ca'), pfx: Buffer.from('synthetic-client-identity'), passphrase: 'synthetic-passphrase' } });
+  });
   it('Prisma 子进程始终显式启用 strict TLS，即使输入只有 ssl=true', async () => {
     await initializeTidb(url.replace('&sslaccept=strict', ''), database);
     expect(new URL(mocks.spawn.mock.calls[0][2].env.DATABASE_URL).searchParams.get('sslaccept')).toBe('strict');
