@@ -67,7 +67,7 @@ TIDB_INIT_URL=mysql://USER:PASSWORD@HOST:4000/DB_NAME?ssl=true&sslaccept=strict&
 TIDB_INIT_DATABASE=DB_NAME
 ```
 
-`TIDB_INIT_DATABASE` 必须与连接串中的库名完全一致，且不能是 `mysql`、`sys`、`information_schema`、`performance_schema`、`metrics_schema`。初始化强制严格 TLS 校验，推荐显式设置 `ssl=true&sslaccept=strict`；关闭 TLS、跳过证书验证或重复连接参数都会被拒绝。按部署方实际证书要求提供 `sslcert` 或去掉该项。公开 CA 证书可为 0644，须让容器内 node 用户（UID 1000）可读；含密码的 env 文件仍须为 0600。
+`TIDB_INIT_DATABASE` 必须与连接串中的库名完全一致，且不能是 `mysql`、`sys`、`information_schema`、`performance_schema`、`metrics_schema`。初始化强制严格 TLS 校验，推荐显式设置 `ssl=true&sslaccept=strict`；关闭 TLS、跳过证书验证或重复连接参数都会被拒绝。连接参数仅允许 `ssl`、`sslaccept`、`sslcert`、`sslidentity`、`sslpassword`、`connection_limit`、`allowPublicKeyRetrieval`，不接受可能改变目标的 `socket` 等参数。按部署方实际证书要求提供 `sslcert` 或去掉该项。公开 CA 证书可为 0644，须让容器内 node 用户（UID 1000）可读；含密码的 env 文件仍须为 0600。
 
 2. 用与待运行容器相同的镜像执行一次性初始化。硬化镜像已移除 npm，不能使用 `npm run`，需直接调用可执行文件：
 

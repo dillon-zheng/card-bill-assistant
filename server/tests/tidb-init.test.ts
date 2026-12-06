@@ -108,6 +108,11 @@ describe('初始化前的防误操作边界', () => {
     await expect(initializeTidb(url.replace(database, 'mysql'), 'mysql')).rejects.toThrow('系统库');
     expect(mocks.connect).not.toHaveBeenCalled();
   });
+  it.each(['socket=/another-app/mysql.sock', 'socketPath=/another-app/mysql.sock', 'schema=another_app', 'host=another-app'])('拒绝会让预检与 Prisma 产生目标歧义的参数：%s', async query => {
+    await expect(initializeTidb(url + '&' + query, database)).rejects.toThrow('不支持的参数');
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(mocks.spawn).not.toHaveBeenCalled();
+  });
   it.each(['', '?ssl=false', '?sslaccept=accept_invalid_certs'])('拒绝非严格 TLS：%s', async query => {
     await expect(initializeTidb(url.split('?')[0] + query, database)).rejects.toThrow('TLS');
     expect(mocks.connect).not.toHaveBeenCalled();

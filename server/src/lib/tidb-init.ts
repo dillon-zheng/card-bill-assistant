@@ -75,6 +75,10 @@ export async function initializeTidb(url: string | undefined, confirmedDatabase:
   }
   if (!options.ssl || options.ssl.rejectUnauthorized !== true) throw new TidbInitializationError('TiDB 初始化必须启用严格 TLS 证书校验。');
   const prismaUrl = new URL(url);
+  const allowedParameters = new Set(['ssl', 'sslaccept', 'sslcert', 'sslidentity', 'sslpassword', 'connection_limit', 'allowPublicKeyRetrieval']);
+  if ([...prismaUrl.searchParams.keys()].some(key => !allowedParameters.has(key))) {
+    throw new TidbInitializationError('TIDB_INIT_URL 包含初始化不支持的参数；拒绝让连接器与 Prisma 选择不同目标。');
+  }
   if ([...prismaUrl.searchParams.keys()].some(key => prismaUrl.searchParams.getAll(key).length !== 1)) {
     throw new TidbInitializationError('TIDB_INIT_URL 参数不能重复，避免连接器与 Prisma 对配置产生歧义。');
   }
