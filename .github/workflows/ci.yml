@@ -125,6 +125,19 @@ jobs:
         run: docker build --pull --tag card-bill-assistant:ci .
       - name: Verify bundled web application path
         run: docker run --rm --entrypoint sh card-bill-assistant:ci -c 'test -n "$WEB_DIST_DIR" && test -f "$WEB_DIST_DIR/index.html" && ls /app/node_modules/@prisma/engines/schema-engine-* >/dev/null'
+      - name: Verify TiDB initializer packaging and explicit target requirement
+        run: |
+          output="$(mktemp)"
+          if docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --entrypoint /app/node_modules/.bin/tsx card-bill-assistant:ci \
+            scripts/init-tidb.ts >"$output" 2>&1; then
+            echo "缺少显式 TiDB 初始化目标时必须拒绝运行。"
+            exit 1
+          fi
+          grep -F 'TIDB_INIT_URL' "$output"
+          grep -F 'TIDB_INIT_DATABASE' "$output"
+          rm "$output"
       - name: Verify runtime hardening
         run: |
           docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \

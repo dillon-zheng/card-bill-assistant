@@ -46,6 +46,61 @@ MySQL 升级或重启后，应用会自动取得已配置数据库的认证公�
 
 认证回归使用独立 MySQL 实例：设置 `DB_AUTH_TEST_URL` 后，在 `server` 运行 `npm run test:db-auth`。测试先确认旧策略在冷认证时拒绝，再验证默认策略成功，并确认不可信 TLS 证书仍被拒绝。CI 会重启自己的临时数据库后再次运行，避免认证缓存掩盖问题；不要对正在使用的业务数据库执行这组冷认证测试。
 
+### TiDB（一次性初始化，非默认流程）
+
+默认流程仍是 MySQL。初始化命令（源码部署为 `npm run db:init:tidb`，硬化镜像内的调用方式见下文）仅用于部署方已经单独创建的**全新独立空库**，本身不建库、不建账号、不删库，也不清空任何表。当前仅支持已验证的 TiDB Cloud Serverless `8.0.11-TiDB-v8.5.3`、`lower_case_table_names=2`；其他版本或大小写设置会被直接拒绝。
+
+原样 `prisma migrate deploy` 在该版本会失败（`20260825230000_add_current_cycle_daily_transactions`、`20260901100000_general_upgrade_framework` 的 DDL 与 TiDB 不兼容）。初始化命令先校验 17 个不可变迁移快照的 SHA-256，在内存中拆分四处 DDL，并仅将生成 SQL 暂存到 `/tmp` 后交给 Prisma 执行，结束时删除临时文件，不改动历史迁移文件；每段 SQL 成功后才按**原始**校验和 `migrate resolve` 记账，最后核对迁移历史与结构差异。
+
+**防误操作要求**（任一条不满足都不要继续）：
+
+- 只对预先创建的全新独立空库执行。库中已存在任何表或视图（含已初始化的库、上次失败留下的部分库）都会被拒绝，不会修改、清空或重试；不要清表后复用同一个库。
+- 必须单独提供互相匹配的 `TIDB_INIT_URL` 与 `TIDB_INIT_DATABASE`，且绝不回落到 `DATABASE_URL`。同时只允许一个初始化进程（独立命名锁，连接关闭即释放）。初始化完成前，不要启动应用或其他写入者连接同一个库。
+- 先完成初始化，再启动应用。应用默认 CMD 仍会执行 `prisma migrate deploy`，因此运行账号需要该独立库的建表与迁移权限；建议只授权该库的专用账号。原管理员凭据只用于给未来的专用账号授权，不要交给应用。
+- 失败会保留现场并拒绝自动重试：不要直接启动应用，也不要直接重跑初始化，先按本节末尾的只读检查确认现场。
+
+1. 在目标主机创建 0600 私有变量文件，凭据不要进 Git、命令行参数或镜像：
+
+```bash
+# /path/to/tidb-init.env，权限 0600
+TIDB_INIT_URL=mysql://USER:PASSWORD@HOST:4000/DB_NAME?ssl=true&sslaccept=strict&sslcert=/run/tidb-ca.pem
+TIDB_INIT_DATABASE=DB_NAME
+```
+
+`TIDB_INIT_DATABASE` 必须与连接串中的库名完全一致，且不能是 `mysql`、`sys`、`information_schema`、`performance_schema`、`metrics_schema`。初始化强制严格 TLS 校验，推荐显式设置 `ssl=true&sslaccept=strict`；关闭 TLS、跳过证书验证或重复连接参数都会被拒绝。按部署方实际证书要求提供 `sslcert` 或去掉该项。公开 CA 证书可为 0644，须让容器内 node 用户（UID 1000）可读；含密码的 env 文件仍须为 0600。
+
+2. 用与待运行容器相同的镜像执行一次性初始化。硬化镜像已移除 npm，不能使用 `npm run`，需直接调用可执行文件：
+
+```bash
+APP_IMAGE=<registry>/card-bill-assistant@sha256:<部署方显式固定的镜像摘要>
+docker run --rm \
+  --env-file /path/to/tidb-init.env \
+  --mount type=bind,src=/path/to/ca.pem,dst=/run/tidb-ca.pem,readonly \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --cap-drop ALL --security-opt no-new-privileges:true \
+  --entrypoint /app/node_modules/.bin/tsx \
+  "$APP_IMAGE" scripts/init-tidb.ts
+```
+
+`APP_IMAGE` 由部署方显式固定为自己的不可变 digest，不要使用浮动 tag；上文占位不是已发布摘要，也不要把它当作包含该命令的镜像版本。使用系统可信根证书时删掉对应 CA `--mount` 并同步调整连接串，不能关闭证书校验。只读容器的 `/tmp` 可写挂载为必需项，不要删掉 `--tmpfs`。成功时最后一行输出初始化通过：17 个原始校验和匹配，数据库结构无差异。
+
+3. 初始化成功后，再配置运行时 `DATABASE_URL` 并正常启动应用：
+
+```bash
+DATABASE_URL=mysql://USER:PASSWORD@HOST:4000/DB_NAME?ssl=true&sslaccept=strict&sslcert=/run/tidb-ca.pem&connection_limit=2
+```
+
+CA 仍以只读方式挂载到容器内 `/run/tidb-ca.pem`。启动后按第 5 节做健康检查。
+
+初始化失败后的只读检查（不要启动应用、不要重跑、不要手工清表）：
+
+```sql
+SELECT migration_name, checksum, finished_at FROM `_prisma_migrations` ORDER BY migration_name;
+SHOW CREATE TABLE <表名>;
+```
+
+若确认需要重来，只能由部署方判断后重建一个全新独立空库；旧库保留现场，不要清空复用。
+
 ## 2. Docker 源码构建
 
 仅在需要审阅或修改源码时叠加构建覆盖文件：

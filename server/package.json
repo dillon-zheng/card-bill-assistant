@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
+    "db:init:tidb": "tsx scripts/init-tidb.ts",
     "test": "vitest run",
     "test:db-auth": "tsx scripts/test-mysql-auth.ts"
   },
@@ -23,6 +24,7 @@
     "imapflow": "^2.12.1",
     "jsonwebtoken": "^9.0.2",
     "mailparser": "^3.9.17",
+    "mariadb": "3.5.4",
     "node-cron": "^4.2.1",
     "postcss": "^8.5.28",
     "postcss-selector-parser": "^7.1.6",

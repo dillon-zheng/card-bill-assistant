@@ -14,5 +14,5 @@
     "noEmit": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["src/**/*", "prisma.config.ts", "tests/**/*"]
+  "include": ["src/**/*", "prisma.config.ts", "tests/**/*", "scripts/init-tidb.ts"]
 }
