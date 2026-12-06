@@ -5,6 +5,7 @@
 #   ./scripts/gen-env.sh --external  # 外置 MySQL 模式（生成后需手动填 DATABASE_URL）
 #   ./scripts/gen-env.sh --force     # 覆盖已存在的 .env
 set -eu
+umask 077
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TARGET="$ROOT/.env"
@@ -33,7 +34,9 @@ JWT_SECRET=$(hex 32)
 if [ "$MODE" = "external" ]; then
   cat > "$TARGET" <<EOF
 # ===== 外置 MySQL 模式（docker-compose.external.yml）=====
-APP_VERSION=0.9.2
+# 正式使用填写已验证的完整镜像 digest；留空才使用 APP_VERSION 标签。
+APP_IMAGE=
+APP_VERSION=main
 
 # 【必填】目标数据库连接串（应用将自动建表；库需已创建且账号有建表权限）
 # 密码含特殊字符需 URL 编码：! → %21  @ → %40  & → %26  # → %23
@@ -51,7 +54,7 @@ REMINDER_HOUR=8
 # 应用显示名（可选，留空使用默认「守候信用卡小管家」）
 APP_NAME=
 # 宿主机绑定地址与对外端口
-APP_BIND_IP=0.0.0.0
+APP_BIND_IP=127.0.0.1
 APP_PORT=3000
 EOF
   echo "已生成外置 MySQL 模式的 .env：$TARGET"
@@ -61,7 +64,9 @@ EOF
 else
   cat > "$TARGET" <<EOF
 # ===== 内置 MySQL 模式（docker-compose.yml，密钥已随机生成）=====
-APP_VERSION=0.9.2
+# 正式使用填写已验证的完整镜像 digest；留空才使用 APP_VERSION 标签。
+APP_IMAGE=
+APP_VERSION=main
 
 # MySQL root 密码（随机生成，务必备份）
 MYSQL_ROOT_PASSWORD=$ROOT_PASSWORD
@@ -80,7 +85,7 @@ REMINDER_HOUR=8
 # 应用显示名（可选，留空使用默认「守候信用卡小管家」）
 APP_NAME=
 # 宿主机绑定地址与对外端口
-APP_BIND_IP=0.0.0.0
+APP_BIND_IP=127.0.0.1
 APP_PORT=3000
 EOF
   echo "已生成内置 MySQL 模式的 .env：$TARGET"

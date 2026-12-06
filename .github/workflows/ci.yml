@@ -7,6 +7,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CHECKPOINT_DISABLE: "1"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -16,8 +19,8 @@ jobs:
       JWT_SECRET: ci-only-secret
       COOKIE_SECURE: "false"
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -27,6 +30,9 @@ jobs:
       - name: Install server dependencies
         working-directory: server
         run: npm ci --no-audit --no-fund
+      - name: Audit server production dependencies
+        working-directory: server
+        run: npm audit --omit=dev
       - name: Generate Prisma client
         working-directory: server
         run: npx prisma generate
@@ -67,8 +73,8 @@ jobs:
       DATABASE_URL: mysql://auth_probe:ci-probe-only@127.0.0.1:3306/auth_compat_test
       DB_AUTH_TEST_URL: mysql://auth_probe:ci-probe-only@127.0.0.1:3306/auth_compat_test
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -106,7 +112,7 @@ jobs:
       ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
       JWT_SECRET: ci-only-secret
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate bundled MySQL Compose configuration
         run: docker compose -f docker-compose.yml config --quiet
       - name: Validate external MySQL Compose configuration
@@ -119,3 +125,19 @@ jobs:
         run: docker build --pull --tag card-bill-assistant:ci .
       - name: Verify bundled web application path
         run: docker run --rm --entrypoint sh card-bill-assistant:ci -c 'test -n "$WEB_DIST_DIR" && test -f "$WEB_DIST_DIR/index.html" && ls /app/node_modules/@prisma/engines/schema-engine-* >/dev/null'
+      - name: Verify runtime hardening
+        run: |
+          docker run --rm --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            --entrypoint node card-bill-assistant:ci -e '
+              const assert = require("node:assert/strict");
+              const fs = require("node:fs");
+              assert.notEqual(process.getuid(), 0);
+              assert.equal(process.env.CHECKPOINT_DISABLE, "1");
+              for (const path of ["/usr/local/bin/npm", "/usr/local/bin/npx", "/usr/local/bin/yarn", "/app/node_modules/typescript", "/app/node_modules/@typescript"]) {
+                assert.equal(fs.existsSync(path), false, path);
+              }
+              fs.writeFileSync("/tmp/runtime-check", "ok");
+              assert.throws(() => fs.writeFileSync("/app/runtime-check", "blocked"));
+              console.log("Runtime hardening checks passed");
+            '

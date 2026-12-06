@@ -1,5 +1,7 @@
 # 部署与运维指南
 
+> 本 fork 的镜像、默认访问限制及已确认的 Linux 新装迁移问题见[最小加固说明](./docs/security/minimal-hardening-2026-12-06.md)。本轮只构建验证，不部署 NAS。下面保留的上游版本部署步骤不能替代该说明，尤其不要克隆旧 tag 后误以为已包含加固。
+
 如果希望由 AI 根据 NAS/服务器环境生成具体方案，请使用 [AI_DEPLOYMENT_PROMPT.md](./AI_DEPLOYMENT_PROMPT.md)。
 
 当前发布版本为 `v0.9.2`，官方多架构镜像为 `ghcr.io/kukushouhou/card-bill-assistant:0.9.2`，支持 `linux/amd64` 与 `linux/arm64`。生产环境建议固定 `APP_VERSION`，不要长期跟随 `latest`。

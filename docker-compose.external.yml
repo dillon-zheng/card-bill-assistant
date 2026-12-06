@@ -5,9 +5,19 @@
 #   3. docker compose -f docker-compose.external.yml up -d
 services:
   app:
-    image: ghcr.io/kukushouhou/card-bill-assistant:${APP_VERSION:-0.9.2}
+    image: ${APP_IMAGE:-ghcr.io/dillon-zheng/card-bill-assistant:${APP_VERSION:-main}}
     container_name: due-reminder-app
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
     environment:
       # 外置数据库连接串，如 mysql://user:pass@192.168.1.10:3306/due_reminder?connection_limit=10
       # 密码含特殊字符需 URL 编码（! → %21、@ → %40、& → %26、# → %23 等）
@@ -16,6 +26,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?请在 .env 中设置 ENCRYPTION_KEY（64 位 hex，部署后不可更改）}
       JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CHECKPOINT_DISABLE: "1"
       PORT: 3000
       # v0.2.1 镜像已包含前端产物，但需要显式指定镜像内路径
       WEB_DIST_DIR: /app/web/dist
@@ -26,7 +37,7 @@ services:
     volumes:
       - skin-data:/app/data/skins
     ports:
-      - "${APP_BIND_IP:-0.0.0.0}:${APP_PORT:-3000}:3000"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "node", "-e", "Promise.all([fetch('http://127.0.0.1:3000/api/health'),fetch('http://127.0.0.1:3000/'),fetch('http://127.0.0.1:3000/login')]).then(([api,...pages])=>{if(!api.ok||pages.some(r=>!r.ok||!(r.headers.get('content-type')||'').includes('text/html')))process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 30s

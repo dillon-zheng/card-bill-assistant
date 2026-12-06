@@ -1,5 +1,7 @@
 # 守候信用卡小管家
 
+> 本 fork（`dillon-zheng/card-bill-assistant`）正在进行最小安全加固。部署与构建请先读[加固范围、验证结果和新装阻碍](./docs/security/minimal-hardening-2026-12-06.md)。以下保留上游功能与历史版本说明，**不代表旧上游镜像已包含本 fork 的修复**。当前未批准 NAS 部署。
+
 [![CI](https://github.com/kukushouhou/card-bill-assistant/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kukushouhou/card-bill-assistant/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/kukushouhou/card-bill-assistant)](https://github.com/kukushouhou/card-bill-assistant/releases)
 [![License](https://img.shields.io/github/license/kukushouhou/card-bill-assistant)](./LICENSE)

@@ -1,8 +1,13 @@
 services:
   db:
-    image: mysql:8.4
+    image: mysql:8.4@sha256:dda33f32f0a2dce4cdbf3ffc3ea4db2a99d8f3fa4f22ad41986995f5b9fa46e5
     container_name: due-reminder-db
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 256
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: due_reminder
@@ -24,9 +29,19 @@ services:
         max-file: "3"
 
   app:
-    image: ghcr.io/kukushouhou/card-bill-assistant:${APP_VERSION:-0.9.2}
+    image: ${APP_IMAGE:-ghcr.io/dillon-zheng/card-bill-assistant:${APP_VERSION:-main}}
     container_name: due-reminder-app
     restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 128
     depends_on:
       db:
         condition: service_healthy
@@ -36,6 +51,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?请在 .env 中设置 ENCRYPTION_KEY（64 位 hex，部署后不可更改）}
       JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CHECKPOINT_DISABLE: "1"
       PORT: 3000
       # v0.2.1 镜像已包含前端产物，但需要显式指定镜像内路径
       WEB_DIST_DIR: /app/web/dist
@@ -46,7 +62,7 @@ services:
     volumes:
       - skin-data:/app/data/skins
     ports:
-      - "${APP_BIND_IP:-0.0.0.0}:${APP_PORT:-3000}:3000"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-3000}:3000"
     healthcheck:
       test: ["CMD", "node", "-e", "Promise.all([fetch('http://127.0.0.1:3000/api/health'),fetch('http://127.0.0.1:3000/'),fetch('http://127.0.0.1:3000/login')]).then(([api,...pages])=>{if(!api.ok||pages.some(r=>!r.ok||!(r.headers.get('content-type')||'').includes('text/html')))process.exit(1)}).catch(()=>process.exit(1))"]
       interval: 30s
